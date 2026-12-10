@@ -135,9 +135,10 @@ internal class RNHaapiManagerBridge(
         record: RNFormActionModelRecord,
         parameters: Map<String, Any>,
     ): RNHaapiResponseRecord {
+        val recordFieldNames = record.fields.map { it.name }
         val nativeModel =
             lastFormActionModelsStorage.findLast {
-                it.href == record.href && it.method == record.method
+                it.href == record.href && it.method == record.method && it.fields.map { f -> f.name } == recordFieldNames
             } ?: throw HaapiAccessorStore.StoreException(
                 HaapiAccessorStore.ERROR_FLOW_CACHE_MISS,
                 "No matching form action found for href=${record.href} method=${record.method}",
@@ -239,13 +240,14 @@ internal class RNHaapiManagerBridge(
 
     /**
      * Appends each model to [lastFormActionModelsStorage] after removing any
-     * existing entry with the same `(href, method)` key. Newest-wins
-     * semantics combined with bounded growth under polling.
+     * existing entry with the same `(href, method, field names)` key.
+     * Newest-wins semantics combined with bounded growth under polling.
      */
     private fun appendActionsWithDedup(models: List<FormActionModel>) {
         for (model in models) {
+            val modelFieldNames = model.fields.map { it.name }
             lastFormActionModelsStorage.removeAll {
-                it.href == model.href && it.method == model.method
+                it.href == model.href && it.method == model.method && it.fields.map { f -> f.name } == modelFieldNames
             }
             lastFormActionModelsStorage.add(model)
         }

@@ -118,8 +118,9 @@ actor RNHaapiManagerBridge {
         _ record: RNFormActionModelRecord,
         parameters: [String: any Sendable]
     ) async throws -> RNHaapiResponseRecord {
+        let recordFieldNames = record.fields.map { $0.name }
         guard let nativeModel = lastFormActionModelsStorage.last(where: {
-            $0.href == record.href && $0.method == record.method
+            $0.href == record.href && $0.method == record.method && $0.fields.map { $0.name } == recordFieldNames
         }) else {
             throw HaapiAccessorStore.StoreError.flowCacheMiss(
                 reason: "No matching form action found for href=\(record.href) method=\(record.method)"
@@ -218,12 +219,13 @@ actor RNHaapiManagerBridge {
     }
 
     /// Appends each model to ``lastFormActionModelsStorage`` after removing
-    /// any existing entry with the same `(href, method)` key. Newest-wins
-    /// semantics combined with bounded growth under polling.
+    /// any existing entry with the same `(href, method, field names)` key.
+    /// Newest-wins semantics combined with bounded growth under polling.
     private func appendActionsWithDedup(_ models: [FormActionModel]) {
         for model in models {
+            let modelFieldNames = model.fields.map { $0.name }
             lastFormActionModelsStorage.removeAll {
-                $0.href == model.href && $0.method == model.method
+                $0.href == model.href && $0.method == model.method && $0.fields.map { $0.name } == modelFieldNames
             }
             lastFormActionModelsStorage.append(model)
         }
