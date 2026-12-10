@@ -22,7 +22,9 @@ import se.curity.identityserver.haapi.android.driver.internal.HaapiUnrecoverable
 import se.curity.identityserver.haapi.android.sdk.models.HaapiResponse
 import se.curity.identityserver.haapi.android.sdk.models.Link
 import se.curity.identityserver.haapi.android.sdk.models.actions.FormActionModel
+import se.curity.identityserver.haapi.android.sdk.models.actions.FormField
 import se.curity.identityserver.haapi.reactnative.sdk.representations.RNFormActionModelRecord
+import se.curity.identityserver.haapi.reactnative.sdk.representations.RNFormFieldRecord
 import se.curity.identityserver.haapi.reactnative.sdk.representations.RNHaapiRepresentationRecord
 import se.curity.identityserver.haapi.reactnative.sdk.representations.RNHaapiResponseRecord
 import se.curity.identityserver.haapi.reactnative.sdk.representations.RNLinkRecord
@@ -156,6 +158,7 @@ class RNHaapiManagerBridgeTest {
                         mockk<FormActionModel> {
                             every { href } returns "/authn/x"
                             every { method } returns "POST"
+                            every { fields } returns emptyList()
                         },
                     )
                 collectedLinks =
@@ -298,6 +301,7 @@ class RNHaapiManagerBridgeTest {
                 mockk {
                     every { href } returns "/authn/authentication/select"
                     every { method } returns "POST"
+                    every { fields } returns emptyList()
                 }
             mapping.collectedFormActionModels = listOf(cachedModel)
             val bridge = RNHaapiManagerBridge(invoker, mapping)
@@ -370,6 +374,7 @@ class RNHaapiManagerBridgeTest {
                 mockk {
                     every { href } returns "/authn/x"
                     every { method } returns "POST"
+                    every { fields } returns emptyList()
                 }
             mapping.collectedFormActionModels = listOf(cachedModel)
             val bridge = RNHaapiManagerBridge(invoker, mapping)
@@ -550,10 +555,17 @@ class RNHaapiManagerBridgeTest {
     private fun formActionMock(
         hrefValue: String,
         methodValue: String = "POST",
+        fieldNames: List<String> = emptyList(),
     ): FormActionModel =
         mockk {
             every { href } returns hrefValue
             every { method } returns methodValue
+            every { fields } returns
+                fieldNames.map { fieldName ->
+                    mockk<FormField> {
+                        every { name } returns fieldName
+                    }
+                }
         }
 
     private fun linkMock(
@@ -1197,6 +1209,60 @@ class RNHaapiManagerBridgeTest {
                 "every poll iteration reaches the invoker",
                 10,
                 invoker.submitFormCalls.size,
+            )
+        }
+
+    @Test
+    fun sameHrefAndMethodWithDifferentFieldsDoNotCollide() =
+        runTest {
+            // Mirrors an ExternalBrowserClientOperationStep where continueActions
+            // (`_resume_nonce`) and step.actions cancel (`_cancel_external_browser_flow`)
+            // share the same GET href.
+            val invoker = RecordingInvoker()
+            val mapping = RecordingMapping()
+            val continueModel =
+                formActionMock(
+                    hrefValue = "/authn/authentication/oidc",
+                    methodValue = "GET",
+                    fieldNames = listOf("_resume_nonce"),
+                )
+            val cancelModel =
+                formActionMock(
+                    hrefValue = "/authn/authentication/oidc",
+                    methodValue = "GET",
+                    fieldNames = listOf("_cancel_external_browser_flow"),
+                )
+            mapping.stubbedRecord.responseCategory = RNResponseCategory.REPRESENTATION
+            mapping.collectedFormActionModels = listOf(continueModel, cancelModel)
+            val bridge = RNHaapiManagerBridge(invoker, mapping)
+            bridge.start()
+
+            assertEquals(
+                "forms with distinct field names must not evict each other",
+                2,
+                bridge.lastFormActionModels.size,
+            )
+
+            bridge.submitForm(
+                record =
+                    RNFormActionModelRecord().apply {
+                        href = "/authn/authentication/oidc"
+                        method = "GET"
+                        fields =
+                            listOf(
+                                RNFormFieldRecord().apply {
+                                    name = "_resume_nonce"
+                                },
+                            )
+                    },
+                parameters = mapOf("_resume_nonce" to "nonce-1"),
+            )
+
+            assertEquals(1, invoker.submitFormCalls.size)
+            assertSame(
+                "submitForm must resolve the continue model rather than the later cancel model",
+                continueModel,
+                invoker.submitFormCalls.first().first,
             )
         }
 

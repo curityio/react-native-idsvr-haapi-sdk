@@ -1002,4 +1002,42 @@ final class RNHaapiManagerBridgeTests: XCTestCase {
         XCTAssertEqual(mapping.convertedResults.count, expectedCalls,
                        "every start() result must reach the mapper — actor serialisation prevents dropped convert() calls")
     }
+
+    func testSameHrefAndMethodWithDifferentFieldsDoNotCollide() async throws {
+        // Mirrors an ExternalBrowserClientOperationStep where continueActions
+        // (`_resume_nonce`) and step.actions cancel (`_cancel_external_browser_flow`)
+        // share the same GET href.
+        let invoker = RecordingInvoker()
+        let mapping = RecordingMapping()
+        let continueModel = try HaapiModelFixtures.formActionModel(
+            href: "/authn/authentication/oidc",
+            method: "GET",
+            fieldNames: ["_resume_nonce"]
+        )
+        let cancelModel = try HaapiModelFixtures.formActionModel(
+            href: "/authn/authentication/oidc",
+            method: "GET",
+            fieldNames: ["_cancel_external_browser_flow"]
+        )
+        mapping.stubbedRecord.responseCategory = .representation
+        mapping.collectedFormActionModels = [continueModel, cancelModel]
+        let bridge = RNHaapiManagerBridge(invoker: invoker, mapper: mapping)
+        _ = try await bridge.start()
+
+        let cachedForms = await bridge.lastFormActionModels
+        XCTAssertEqual(cachedForms.count, 2, "forms with distinct field names must not evict each other")
+
+        let continueField = RNFormFieldRecord()
+        continueField.name = "_resume_nonce"
+        let continueRecord = RNFormActionModelRecord()
+        continueRecord.href = "/authn/authentication/oidc"
+        continueRecord.method = "GET"
+        continueRecord.fields = [continueField]
+
+        _ = try await bridge.submitForm(continueRecord, parameters: ["_resume_nonce": "nonce-1"])
+
+        XCTAssertEqual(invoker.submitFormCalls.count, 1)
+        XCTAssertEqual(invoker.submitFormCalls.first?.0, continueModel,
+                       "submitForm must resolve the continue model rather than the later cancel model")
+    }
 }

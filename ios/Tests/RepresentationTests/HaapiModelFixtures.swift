@@ -41,14 +41,18 @@ enum HaapiModelFixtures {
     static func formActionModel(
         href: String,
         method: String = "POST",
-        type: String = "form"
+        type: String = "form",
+        fieldNames: [String] = []
     ) throws -> FormActionModel {
+        let fieldsJson = fieldNames
+            .map { "{\"name\": \"\($0)\", \"type\": \"hidden\", \"value\": \"\"}" }
+            .joined(separator: ", ")
         let json = """
         {
             "type": "\(type)",
             "method": "\(method)",
             "href": "\(href)",
-            "fields": []
+            "fields": [\(fieldsJson)]
         }
         """.data(using: .utf8)!
         return try JSONDecoder().decode(FormActionModel.self, from: json)
