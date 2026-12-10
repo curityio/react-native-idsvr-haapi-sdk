@@ -135,5 +135,5 @@ export interface ClientOperationAction {
     readonly kind: ActionKind;
     readonly title?: Message;
     /** The client operation model with operation-specific details. */
-    readonly model: ClientOperationActionModel;
+    readonly clientOperationModel: ClientOperationActionModel;
 }

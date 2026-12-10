@@ -237,7 +237,7 @@ describe('Action discriminated union', function () {
         var action = {
             actionType: ActionType.ClientOperation,
             kind: ActionKind.BankIdSameDevice,
-            model: {
+            clientOperationModel: {
                 clientOperationType: ClientOperationName.BankId,
                 autoStartToken: 'token123',
                 redirect: 'bankid:///',
@@ -248,8 +248,8 @@ describe('Action discriminated union', function () {
             },
         };
         if (action.actionType === ActionType.ClientOperation) {
-            expect(action.model).toBeDefined();
-            expect(action.model.clientOperationType).toBe(ClientOperationName.BankId);
+            expect(action.clientOperationModel).toBeDefined();
+            expect(action.clientOperationModel.clientOperationType).toBe(ClientOperationName.BankId);
         }
     });
 
